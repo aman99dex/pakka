@@ -1,0 +1,272 @@
+{
+ "clauses": [
+  {
+   "id": "c1",
+   "page": 1,
+   "box": [
+    0.10084711577248891,
+    0.137115165336374,
+    0.5724082291246471,
+    0.15450399087799316
+   ],
+   "label": "",
+   "heading": "Sunhera Kal Savings Plan",
+   "text": "Nakli Life Insurance Company Limited. Policy document"
+  },
+  {
+   "id": "c2",
+   "page": 1,
+   "box": [
+    0.10488100040338846,
+    0.19954389965792474,
+    0.8939088342073417,
+    0.37941847206385404
+   ],
+   "label": "",
+   "heading": "1. Your policy at a glance",
+   "text": "Item | Detail\nType of plan | Non-linked, participating savings life insurance plan\nAnnual premium | Rs 50,000, plus applicable taxes\nPremium payment term | 10 years\nPolicy term | 20 years\nSum assured on death | Rs 5,00,000"
+  },
+  {
+   "id": "c3",
+   "page": 1,
+   "box": [
+    0.10044372730939895,
+    0.4284492588369441,
+    0.8753529649052038,
+    0.4655074116305587
+   ],
+   "label": "2.1",
+   "heading": "2. Premium",
+   "text": "2.1 The annual premium of Rs 50,000 must be paid every year for 10 years. This is not a single premium plan."
+  },
+  {
+   "id": "c4",
+   "page": 1,
+   "box": [
+    0.10084711577248891,
+    0.4732041049030787,
+    0.8576038725292456,
+    0.5102622576966933
+   ],
+   "label": "2.2",
+   "heading": "2. Premium",
+   "text": "2.2 A grace period of 30 days is allowed for each yearly premium. If the premium is not paid within the grace period, the policy lapses and life cover stops."
+  },
+  {
+   "id": "c5",
+   "page": 1,
+   "box": [
+    0.10044372730939895,
+    0.5179589509692132,
+    0.8947156111335216,
+    0.5553021664766249
+   ],
+   "label": "2.3",
+   "heading": "2. Premium",
+   "text": "2.3 A lapsed policy may be revived within 5 years by paying all due premiums with interest at 9% a year."
+  },
+  {
+   "id": "c6",
+   "page": 1,
+   "box": [
+    0.10044372730939895,
+    0.6031927023945268,
+    0.8559903186768858,
+    0.6402508551881414
+   ],
+   "label": "3.1",
+   "heading": "3. Maturity benefit",
+   "text": "3.1 If the life assured is alive at the end of the policy term of 20 years and all premiums have been paid, the company pays a guaranteed maturity benefit of Rs 8,20,000."
+  },
+  {
+   "id": "c7",
+   "page": 1,
+   "box": [
+    0.10044372730939895,
+    0.6482326111744584,
+    0.8414683340056475,
+    0.6847206385404789
+   ],
+   "label": "3.2",
+   "heading": "3. Maturity benefit",
+   "text": "3.2 Bonuses, if any, depend on the performance of the participating fund. Bonuses are not guaranteed."
+  },
+  {
+   "id": "c8",
+   "page": 1,
+   "box": [
+    0.10044372730939895,
+    0.6921322690992018,
+    0.81807180314643,
+    0.709806157354618
+   ],
+   "label": "3.3",
+   "heading": "3. Maturity benefit",
+   "text": "3.3 This plan is an insurance product. It is not a bank deposit and is not a fixed deposit."
+  },
+  {
+   "id": "c9",
+   "page": 1,
+   "box": [
+    0.10084711577248891,
+    0.7588369441277081,
+    0.8769665187575635,
+    0.7947548460661346
+   ],
+   "label": "4.1",
+   "heading": "4. Death benefit",
+   "text": "4.1 On death of the life assured during the policy term while the policy is in force, the nominee receives Rs 5,00,000."
+  },
+  {
+   "id": "c10",
+   "page": 1,
+   "box": [
+    0.10084711577248891,
+    0.8027366020524516,
+    0.8914885034288019,
+    0.838654503990878
+   ],
+   "label": "4.2",
+   "heading": "4. Death benefit",
+   "text": "4.2 If death is by suicide within 12 months of the policy starting, only 80% of the premiums paid is returned."
+  },
+  {
+   "id": "c11",
+   "page": 2,
+   "box": [
+    0.10125050423557887,
+    0.11630558722919042,
+    0.8979427188382412,
+    0.1525085518814139
+   ],
+   "label": "5.1",
+   "heading": "5. Surrender and withdrawal",
+   "text": "5.1 The policy has no surrender value until two full years of premiums have been paid. If you stop before that, nothing is paid back."
+  },
+  {
+   "id": "c12",
+   "page": 2,
+   "box": [
+    0.10165389269866881,
+    0.15992018244013684,
+    0.8406615570794675,
+    0.17759407069555302
+   ],
+   "label": "5.2",
+   "heading": "5. Surrender and withdrawal",
+   "text": "5.2 If you surrender the policy, you receive the following share of the total premiums paid."
+  },
+  {
+   "id": "c13",
+   "page": 2,
+   "box": [
+    0.10528438886647842,
+    0.18500570125427593,
+    0.8955223880597015,
+    0.33238312428734323
+   ],
+   "label": "",
+   "heading": "5. Surrender and withdrawal",
+   "text": "Surrender in policy year | Share of premiums returned\n1 | 0%\n2 to 3 | 30%\n4 to 7 | 50%\n8 to 19 | 70%"
+  },
+  {
+   "id": "c14",
+   "page": 2,
+   "box": [
+    0.10165389269866881,
+    0.3426453819840365,
+    0.5611133521581283,
+    0.3603192702394527
+   ],
+   "label": "5.3",
+   "heading": "5. Surrender and withdrawal",
+   "text": "5.3 Partial withdrawal is not available under this policy."
+  },
+  {
+   "id": "c15",
+   "page": 2,
+   "box": [
+    0.10165389269866881,
+    0.40849486887115166,
+    0.8785800726099233,
+    0.4449828962371722
+   ],
+   "label": "6.1",
+   "heading": "6. Loan against policy",
+   "text": "6.1 After three full years of premiums, you may take a loan of up to 70% of the surrender value. Interest is charged at 10.5% a year."
+  },
+  {
+   "id": "c16",
+   "page": 2,
+   "box": [
+    0.10044372730939895,
+    0.4940136830102623,
+    0.8656716417910447,
+    0.5302166476624858
+   ],
+   "label": "7.1",
+   "heading": "7. Free-look period",
+   "text": "7.1 You may return this policy within 30 days of receiving it if you do not agree with its terms. Premium is refunded after deducting stamp duty and medical costs."
+  },
+  {
+   "id": "c17",
+   "page": 2,
+   "box": [
+    0.10246066962484873,
+    0.5789623717217788,
+    0.6393707139975797,
+    0.5969213226909921
+   ],
+   "label": "8.1",
+   "heading": "8. Charges",
+   "text": "8.1 GST, where applicable, is payable in addition to the premium."
+  },
+  {
+   "id": "c18",
+   "page": 2,
+   "box": [
+    0.10125050423557887,
+    0.6037628278221209,
+    0.6167809600645422,
+    0.621436716077537
+   ],
+   "label": "8.2",
+   "heading": "8. Charges",
+   "text": "8.2 The agent's commission is 25% of the first year's premium."
+  },
+  {
+   "id": "c19",
+   "page": 2,
+   "box": [
+    0.10125050423557887,
+    0.6704675028506272,
+    0.8233158531665994,
+    0.7075256556442417
+   ],
+   "label": "9.1",
+   "heading": "9. Tax",
+   "text": "9.1 Tax benefits depend on the tax laws in force and may change. The company does not guarantee any tax benefit."
+  },
+  {
+   "id": "c20",
+   "page": 2,
+   "box": [
+    0.10125050423557887,
+    0.7554161915621437,
+    0.8955223880597015,
+    0.7924743443557583
+   ],
+   "label": "10.1",
+   "heading": "10. Complaints",
+   "text": "10.1 Complaints may be sent to the grievance officer at the branch. If not resolved within 15 days, you may approach the Insurance Ombudsman."
+  }
+ ],
+ "cost": {
+  "kind": "savings",
+  "you_pay": 500000,
+  "you_get": 820000,
+  "years": 20,
+  "pay_years": 10,
+  "rate": 0.03215570376332966
+ }
+}

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pakka? Check a sales pitch against the paper</title>
+<meta name="description" content="Pakka listens while someone sells you a policy or loan, and shows you what the document really says.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700&family=Mukta:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="bar">
+  <a class="name" href="/">Pakka?</a>
+  <label class="pick">Explain in <select id="language"></select></label>
+</header>
+
+<main id="start" class="start">
+  <section class="pitch">
+    <h1>Hear what they say. See what the paper says.</h1>
+    <p>Add the policy or loan paper, then keep your phone on the table while the salesperson talks. Pakka checks each claim against the document as it is spoken.</p>
+    <div class="actions">
+      <button id="trySample" class="main">Play a sample pitch</button>
+      <label class="button" for="file">Add your document</label>
+      <input id="file" type="file" accept="application/pdf,image/jpeg,image/png">
+    </div>
+    <label class="pick small">Your document is in <select id="paperLanguage"></select></label>
+    <p class="note">PDF up to 20 pages, or a photo. Sarvam AI reads it to check the claims. Pakka itself saves nothing.</p>
+    <p id="startStatus" class="status" role="status"></p>
+  </section>
+  <figure class="hero">
+    <blockquote lang="hi">“पैसा आप कभी भी निकाल सकते हैं।”</blockquote>
+    <div id="heroPage" class="page"></div>
+    <figcaption>A salesperson says you can withdraw anytime. Clause 5.3 says you can’t.</figcaption>
+  </figure>
+</main>
+
+<main id="desk" class="desk" hidden>
+  <section id="paper" class="paper" aria-label="Your document" tabindex="0"></section>
+  <section class="talk" aria-label="The conversation">
+    <div id="feed" class="feed">
+    <div id="cost" class="cost" hidden></div>
+    <div id="summary" class="summary" hidden></div>
+    <div id="lines" class="lines" aria-live="polite">
+      <p id="empty" class="empty">Tell the salesperson you are using Pakka, then start listening. Each claim they make will appear here.</p>
+    </div>
+    <p id="partial" class="partial"></p>
+    </div>
+    <div class="control">
+      <button id="listen" class="main">Start listening</button>
+      <p id="deskStatus" class="status" role="status"></p>
+    </div>
+  </section>
+</main>
+<script type="module" src="/static/app.js"></script>
+</body>
+</html>
