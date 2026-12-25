@@ -6,7 +6,7 @@ Someone is selling your parents a policy: "12% guaranteed, withdraw anytime." Th
 
 1. Add the policy or loan paper, as a PDF or a photo.
 2. Put the phone on the table and start listening.
-3. Each claim is marked on the real page: matches, says otherwise, or not in the paper.
+3. Each claim is marked on the real page: matches, says otherwise, or not backed by the paper.
 4. At the end, hear a short summary in your language, with the real yearly return or interest rate.
 
 Built for the Sarvam Year-End Hackathon, "Save More Money" track.
@@ -43,7 +43,8 @@ Choices that keep it honest:
 
 - **Code does the maths.** The model only copies numbers, and a number that is not printed in the document is rejected.
 - **Code writes the summary** from checked claims. The model only translates it. If a number changes in translation, the English version is used.
-- **It can say "not clear".** Below 60% confidence, Pakka asks you to read the clause yourself.
+- **It can say "not clear".** Below 60% confidence, or 70% before calling a claim true, Pakka asks you to read the clause yourself.
+- **No figure beats a wrong figure.** Plans that also pay an income during the term get no yearly return, because the simple sum would be wrong.
 - **Pakka saves nothing.** Audio and documents go to Sarvam's API for processing. The server keeps no copy.
 
 ## Tests
@@ -51,12 +52,23 @@ Choices that keep it honest:
 - `python test_pakka.py` checks the maths, clause splitting and summary, offline.
 - `python eval.py` runs 35 labelled claims in Hinglish, Hindi, Tamil, Bengali, Telugu and Marathi through the real API.
 
-Latest result: 35 of 35 correct, median 0.4 seconds per claim. This is a small set, written by the author about one made-up two-page policy, so it shows the pipeline works. It does not predict accuracy on real policies.
+- `python eval_real.py folder lic hdfclife ergo sbi` runs 96 labelled claims about four real, public insurance documents of 18 to 53 pages. Add `fresh` for 28 more. The file says which PDFs to download.
+
+| Latest result | Correct | False claim called true | True claim called false |
+|---|---|---|---|
+| Made-up policy, 35 claims | 35 | 0 | 0 |
+| Four real documents, 124 claims | 115 | 1 | 0 |
+
+Most of the other misses said "not clear" or "not backed by the paper". The author wrote all the claims, and results move by a few claims between runs. Loan papers have only been tried with a made-up one.
+
+Four conversations at once on the 53-page policy, with voices talking over each other, got answers within 4 seconds.
 
 ## Limits
 
 - Pakka cannot tell who is speaking, so a customer's own statement may also be checked.
-- PDFs can have up to 20 pages.
+- PDFs can have up to 100 pages. A PDF locked with a password has to be saved without it first.
+- One server takes four conversations at a time, to stay inside Sarvam's pay-as-you-go limits.
+- When one document describes several plan options, Pakka can mix up their rules.
 - Pakka compares words with a document. It does not give financial advice.
 - Tell the salesperson before you use it.
 

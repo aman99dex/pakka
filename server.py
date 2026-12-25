@@ -18,6 +18,8 @@ HERE = Path(__file__).parent
 TYPES = {"application/pdf", "image/jpeg", "image/png"}
 MAX_UPLOAD = 20 * 1024 * 1024
 MAX_SECONDS = 15 * 60
+MAX_LIVE = 4  # conversations at once that fit in Sarvam's 60 language-model requests a minute
+live = set()
 log = logging.getLogger("uvicorn.error")
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 client = make_client()
@@ -41,7 +43,7 @@ def clean_clauses(value):
     if not isinstance(value, list) or not 0 < len(value) <= 1500:
         raise ValueError("Add a document first.")
     clauses = [{"id": str(c["id"])[:20], "page": c.get("page"), "box": c.get("box"), "label": str(c.get("label") or "")[:20],
-                "heading": str(c.get("heading") or "")[:200], "text": str(c["text"])[:3000]} for c in value]
+                "heading": str(c.get("heading") or "")[:300], "text": str(c["text"])[:3000]} for c in value]
     if sum(len(c["text"]) for c in clauses) > 400_000:
         raise ValueError("This document is too long.")
     return clauses
@@ -82,7 +84,7 @@ async def document(request: Request, file: UploadFile = File(...), language: str
         raise HTTPException(422, str(error))
     except Exception:
         log.exception("reading a document failed")
-        raise HTTPException(502, "The document could not be read. PDFs can have up to 20 pages.")
+        raise HTTPException(502, "The document could not be read. Try again, or try a clearer copy.")
     if not clauses:
         raise HTTPException(422, "No text was found. Try a clearer photo.")
     try:
@@ -100,7 +102,7 @@ async def summary(request: Request):
     try:
         body = await request.json()
         findings = [{"verdict": str(f["verdict"])[:20], "claim": str(f["claim"])[:400],
-                     "clause": {"text": str(f["clause"]["text"])[:600]} if f.get("clause") else None}
+                     "clause": {"text": str(f["clause"]["text"])[:600], "heading": str(f["clause"].get("heading") or "")[:200]} if f.get("clause") else None}
                     for f in body["findings"][:40]]
         cost, language = clean_cost(body.get("cost")), body["language"]
         assert language in LANGUAGES
@@ -127,6 +129,8 @@ async def listen(ws: WebSocket):
         clauses, cost, language = clean_clauses(start.get("clauses")), clean_cost(start.get("cost")), start["language"]
         if language not in LANGUAGES:
             raise ValueError("Choose a language from the list.")
+        if len(live) >= MAX_LIVE:
+            raise ValueError("Pakka is busy with other conversations. Try again in a few minutes.")
         if not allow(ws.client.host, "listen", 20):
             raise ValueError("You have used Pakka many times this hour. Try again later.")
     except WebSocketDisconnect:
@@ -136,6 +140,7 @@ async def listen(ws: WebSocket):
         return await ws.close()
     if cost:
         clauses.append(cost_clause(cost))
+    live.add(ws)
 
     async def judge(number, line, before):
         try:
@@ -218,6 +223,7 @@ async def listen(ws: WebSocket):
         except Exception:
             pass
     finally:
+        live.discard(ws)
         for job in set(jobs):
             job.cancel()
 

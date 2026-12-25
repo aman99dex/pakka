@@ -1,5 +1,11 @@
 """Offline checks for the parts that must never be wrong: the maths and the clause splitting."""
-from pakka import as_number, batches, cost_clause, in_document, indian, loan_cost, numbers, savings_cost, script, to_clauses
+import asyncio
+import io
+import time
+
+from pypdf import PdfReader, PdfWriter
+
+from pakka import PAYS_ALONG_THE_WAY, Pace, as_number, batches, cost_clause, in_document, indian, loan_cost, numbers, savings_cost, script, split_pdf, to_clauses
 
 r = savings_cost(50_000, 10, 820_000, 20)
 assert r["you_pay"] == 500_000 and abs(r["rate"] - 0.0323) < 0.001, r
@@ -32,10 +38,40 @@ pages = [{"page_num": 1, "blocks": [
 a, b = to_clauses(pages)
 assert (a["label"], a["heading"], a["page"]) == ("5.3", "5. Surrender", 1)
 assert b["text"] == "Year one | 0%\n2 | 30%", b
-assert [len(x) for x in batches([a] * 450)] == [200, 200, 50]
+assert [len(x) for x in batches([a] * 450)] == [250, 200]
+
+def title(text, top=0.5):
+    return {"text": text, "layout_tag": "section-title", "bbox_norm": [0, top, 1, top + 0.02]}
+def line(text):
+    return {"text": text, "layout_tag": "paragraph", "bbox_norm": [0, 0.5, 1, 0.6]}
+nested = to_clauses([
+    {"page_num": 1, "blocks": [title("Policy Wording", 0.05), title("SECTION C. EXCLUSIONS"), title("2. Standard Exclusions"),
+                               title("c. Obesity:"), title("iv. Body Mass Index (BMI)"), line("A person above the limit of 40")]},
+    {"page_num": 2, "blocks": [title("Policy Wording", 0.05), line("h. Excluded Providers and hospitals"), line("i. Treatment for Alcoholism"),
+                               line("ii. Any other addictive condition")]},
+    {"page_num": 3, "blocks": [title("Policy Wording", 0.05), title("3. Specific Exclusions"), line("War or any act of war")]}])
+top = "SECTION C. EXCLUSIONS > 2. Standard Exclusions"
+assert [c["heading"] for c in nested] == [top + " > c. Obesity: > iv. Body Mass Index (BMI)", top, top, top,
+                                          "SECTION C. EXCLUSIONS > 3. Specific Exclusions"], nested
 
 whole = "5. Surrender and withdrawal\n\n5.1 No surrender value for two years.\n\n| Year | Share |\n|---|---|\n| 1 | 0% |\n\n5.3 Partial withdrawal is not available."
 c = to_clauses([{"page_num": 2, "blocks": [{"text": whole, "layout_tag": "paragraph", "bbox_norm": [0.1, 0.1, 0.9, 0.5]}]}])
 assert [x["label"] for x in c] == ["5.1", "", "5.3"] and c[0]["heading"].startswith("5. Surrender"), c
 assert abs(c[-1]["box"][3] - 0.5) < 1e-9 and c[0]["box"][1] > 0.1
+
+paper = PdfWriter()
+for n in range(45):
+    paper.add_blank_page(100 + n, 100)
+out = io.BytesIO()
+paper.write(out)
+parts = [PdfReader(io.BytesIO(part)).pages for part in split_pdf(out.getvalue())]
+assert [len(p) for p in parts] == [20, 20, 5] and parts[2][0].mediabox.width == 140  # page 41 opens part 3
+
+
+async def rush():
+    pace, start = Pace(600), time.monotonic()  # 200 at once, then one every 0.1 s
+    await asyncio.gather(*(pace.wait() for _ in range(205)))
+    return time.monotonic() - start
+assert 0.35 < asyncio.run(rush()) < 1.5
+assert PAYS_ALONG_THE_WAY.search("Regular Guaranteed Income of Rs 93,460") and not PAYS_ALONG_THE_WAY.search("Maturity benefit")
 print("ok")

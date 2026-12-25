@@ -1,15 +1,21 @@
 """Pakka's engine: read a document, check spoken claims against it, work out the real cost."""
 import asyncio
 import html
+import io
 import json
 import os
 import re
+import time
+from collections import Counter
 from pathlib import Path
 
+from pypdf import PdfReader, PdfWriter
 from sarvamai import AsyncSarvamAI
 
 FAST = "sarvam-105b-conversations"
+MAX_PAGES = 100
 MIN_CONFIDENCE = 0.6  # below this we say "check yourself" instead of guessing
+MIN_FOR_TRUE = 0.7  # calling a lie true is the costliest mistake, so that needs more
 LANGUAGES = {
     "hi-IN": "Hindi", "en-IN": "English", "bn-IN": "Bengali", "ta-IN": "Tamil", "te-IN": "Telugu",
     "mr-IN": "Marathi", "gu-IN": "Gujarati", "kn-IN": "Kannada", "ml-IN": "Malayalam",
@@ -31,6 +37,24 @@ def load_env():
 def make_client():
     load_env()
     return AsyncSarvamAI(api_subscription_key=os.environ["SARVAM_API_KEY"], timeout=60)
+
+
+# ---------- staying inside Sarvam's limits ----------
+
+class Pace:
+    """Spreads requests out so a busy minute makes answers a little later instead of making them fail."""
+    def __init__(self, per_minute):
+        self.gap, self.burst, self.at = 60 / per_minute, per_minute / 3, 0.0
+
+    async def wait(self):
+        now = time.monotonic()
+        self.at = max(self.at, now - self.burst * self.gap) + self.gap
+        await asyncio.sleep(max(0, self.at - now))
+
+
+# ponytail: the pay-as-you-go limits, counted per process; raise them with the plan, share them if run on many servers
+CHAT, PRISM = Pace(60), Pace(120)
+RETRY = {"max_retries": 4}
 
 
 # ---------- reading the document ----------
@@ -61,30 +85,89 @@ def pieces(block):
         top += share
 
 
+def depth(text, last_letter):
+    """How deep a line sits: SECTION C is 0, '2.' is 1, '5.3' is 1.5, 'b.' is 2, 'iv.' is 3. None when it has no marker."""
+    if re.match(r"\W*(section|part|annexure|appendix|schedule|chapter)\b", text, re.I):
+        return 0
+    marker = re.match(r"\W*(\d+(?:\.\d+)*|[a-z]|[ivx]+)[.)]?\W*\s", text, re.I) if re.match(r"\W*\w+(\.\d+)*[.)]|\W*\d+\.\d", text) else None
+    if not marker:
+        return None
+    marker = marker.group(1).lower()
+    if marker[0].isdigit():
+        return 1 + marker.count(".") / 2
+    if len(marker) == 1 and (marker not in "ivx" or last_letter and ord(marker) == ord(last_letter) + 1):
+        return 2
+    return 3
+
+
 def to_clauses(pages):
-    """Document AI blocks -> clauses. Each keeps its page and its box, so the page can be highlighted."""
-    clauses, heading = [], ""
-    for page in pages:
-        for block in sorted(page.get("blocks") or [], key=lambda b: b.get("reading_order") or 0):
+    """Document AI blocks -> clauses. Each keeps its page, its box and the headings above it ('Exclusions > a. Obesity')."""
+    pages = [(page, sorted(page.get("blocks") or [], key=lambda b: b.get("reading_order") or 0)) for page in pages]
+    tops = Counter(plain(b.get("text") or "") for _, blocks in pages for b in blocks
+                   if b.get("layout_tag") == "section-title" and (b.get("bbox_norm") or [0, 1])[1] < 0.15)
+    clauses, above, letter = [], [], None  # above: (depth, heading)
+    for page, blocks in pages:
+        for block in blocks:
             for text, tag, box in pieces(block):
+                if tops[text] >= 3:  # the same title at the top of page after page is a running header
+                    continue
+                level = depth(text, letter) if tag != "table" else None
+                if level == 2:
+                    letter = re.search(r"[a-z]", text, re.I).group().lower()
                 if tag == "section-title":
-                    heading = text
+                    level = 1 if level is None else level
+                    if level < 2:
+                        letter = None
+                if level is not None:
+                    above = [h for h in above if h[0] < level]
+                if tag == "section-title":
+                    above.append((level, text))
                 elif len(text) >= 15 and tag not in ("header", "footer", "page-number"):
                     number = re.match(r"\d+(\.\d+)+", text)
                     clauses.append({
-                        "id": f"c{len(clauses) + 1}", "page": page["page_num"], "box": box,
-                        "label": number.group() if number else "", "heading": heading, "text": text[:3000],
+                        "id": f"c{len(clauses) + 1}", "page": page["page_num"], "box": box, "label": number.group() if number else "",
+                        "heading": " > ".join(h[:60] for _, h in above), "text": text[:3000],
                     })
     return clauses
 
 
+def split_pdf(data, size=20):
+    """Document AI promises 20 pages at a time, so a long policy goes in parts."""
+    reader = PdfReader(io.BytesIO(data))
+    if reader.is_encrypted and not reader.decrypt(""):
+        raise ValueError("This PDF is locked with a password. Save a copy without the password and add that.")
+    if len(reader.pages) > MAX_PAGES:
+        raise ValueError(f"This PDF has more than {MAX_PAGES} pages. Add only the policy pages.")
+    if len(reader.pages) <= size and not reader.is_encrypted:
+        return [data]
+    parts = []
+    for start in range(0, len(reader.pages), size):
+        writer, part = PdfWriter(), io.BytesIO()
+        for page in reader.pages[start:start + size]:
+            writer.add_page(page)
+        writer.write(part)
+        parts.append(part.getvalue())
+    return parts
+
+
 async def read_document(client, filename, data, mime, language="en-IN"):
+    try:
+        parts = await asyncio.to_thread(split_pdf, data) if mime == "application/pdf" else [data]
+    except ValueError:
+        raise
+    except Exception:
+        raise ValueError("This PDF is damaged. Try another copy.")
+    read = await asyncio.gather(*(read_part(client, filename, part, mime, language) for part in parts))
+    return to_clauses([{**page, "page_num": page["page_num"] + 20 * i} for i, pages in enumerate(read) for page in pages])
+
+
+async def read_part(client, filename, data, mime, language):
     job = await client.doc_ai.parse(file=[(filename, data, mime)], language=language, output_format="md")
     for _ in range(120):
         status = (await client.doc_ai.get_status(job_id=job.job_id)).status
         if status in ("completed", "partially_completed"):
             result = json.loads((await client.doc_ai.get_results(job_id=job.job_id)).json())
-            return to_clauses(result["documents"][0]["pages"])
+            return result["documents"][0]["pages"]
         if status in ("failed", "rejected"):
             raise ValueError("The document could not be read. Try a clearer photo or the original PDF.")
         await asyncio.sleep(1)
@@ -95,8 +178,9 @@ async def read_document(client, filename, data, mime, language="en-IN"):
 
 async def ask_json(client, model, system, user):
     for attempt in (1, 2):
+        await CHAT.wait()
         reply = await client.chat.completions(
-            model=model, temperature=0, response_format={"type": "json_object"}, max_tokens=1500,
+            model=model, temperature=0, response_format={"type": "json_object"}, max_tokens=1500, request_options=RETRY,
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}])
         try:
             return json.loads(reply.choices[0].message.content)
@@ -156,7 +240,14 @@ def in_document(number, text):
     return float(number) in numbers(text)
 
 
+PAYS_ALONG_THE_WAY = re.compile(r"(guaranteed|regular|monthly|yearly|annual) income|income benefit|survival benefit|money[- ]?back", re.I)
+
+
 async def real_cost(client, clauses):
+    # A plan that also pays money during its term returns more than the last payment shows, and a wrong figure is
+    # worse than none. ponytail: such plans get no figure; model the yearly income to support them
+    if any(PAYS_ALONG_THE_WAY.search(c["heading"] + " " + c["text"]) for c in clauses):
+        return None
     for _ in range(3):  # now and then the model garbles a field name, so a missing number earns another try
         kind, cost = await find_cost(client, clauses)
         if cost or kind not in ("savings", "loan"):
@@ -170,8 +261,8 @@ async def find_cost(client, clauses):
         client, "sarvam-105b",
         "Copy numbers from a financial document. Use null for anything not printed. Never calculate or guess. "
         "Reply with one JSON object with exactly these keys, numbers without commas:\n"
-        "kind: 'savings' if the customer pays yearly and gets a guaranteed amount at the end of a term, 'loan' if the "
-        "customer borrows, otherwise 'other'\nyearly_premium\npremium_years: number of years the premium is paid\n"
+        "kind: 'savings' if the customer pays yearly and gets one guaranteed amount at the end of a term, 'loan' if the "
+        "customer borrows, otherwise 'other', also when the plan pays an income or part of the money before the end\nyearly_premium\npremium_years: number of years the premium is paid\n"
         "guaranteed_payout: guaranteed amount paid at the end of the term, never the death benefit\n"
         "term_years: total length of the policy, after which the guaranteed amount is paid\n"
         "loan_amount\nemi: monthly instalment\nemi_months: number of instalments\n"
@@ -219,8 +310,8 @@ async def find_claims(client, line, earlier):
         "You read a live sales conversation about a financial product in India. Extract what the salesperson states "
         "about the product in the LATEST line, including statements that sound false or exaggerated. The line can be in "
         "any Indian language or mixed with English. 'said' copies the words. 'claim' is a full, standalone English "
-        "sentence with the same meaning: keep numbers, negations and words like guaranteed or anytime. Merge parts that "
-        "say the same thing. Use earlier lines only to work out what a word like 'it' or a short 'yes' refers to.\n"
+        "sentence with the same meaning: keep numbers, negations and words like guaranteed or anytime. "
+        "Write 'delivery' of a baby as childbirth (maternity). Merge parts that say the same thing. Use earlier lines only to work out what a word like 'it' or a short 'yes' refers to.\n"
         "Example: 'ये plan पाँच साल का है और risk zero है' gives two claims: 'The plan lasts 5 years.' and 'The plan has "
         "no risk.'\nReturn an empty list when the line is a question, a greeting, small talk, or only praise such as 'this is a very good plan'.\n"
         'Reply with JSON: {"claims": [{"said": "...", "claim": "..."}]}',
@@ -230,21 +321,24 @@ async def find_claims(client, line, earlier):
             if isinstance(c, dict) and isinstance(c.get("claim"), str) and c["claim"].strip()][:5]
 
 
-async def choose(client, state, instructions, options):
+async def choose(client, state, **questions):
+    """questions: name=(instructions, options). Several questions about the same facts cost one request."""
+    await PRISM.wait()
     reply = await client.decisions.create(
-        model="sarvam-prism", state=state,
-        questions={"q": {"type": "choice", "instructions": instructions, "criteria": options}})
-    return reply.answers["q"]
+        model="sarvam-prism", state=state, request_options=RETRY,
+        questions={name: {"type": "choice", "instructions": instructions, "criteria": options}
+                   for name, (instructions, options) in questions.items()})
+    return reply.answers
 
 
-def batches(clauses, max_chars=36_000, max_items=200):
+def batches(clauses, max_chars=60_000, max_items=250):  # Prism takes at most 255 options
     batch, size = [], 0
     for clause in clauses:
-        if batch and (size + len(clause["text"]) > max_chars or len(batch) == max_items):
+        if batch and (size + len(clause["text"]) + len(clause["heading"]) > max_chars or len(batch) == max_items):
             yield batch
             batch, size = [], 0
         batch.append(clause)
-        size += len(clause["text"])
+        size += len(clause["text"]) + len(clause["heading"])
     if batch:
         yield batch
 
@@ -254,8 +348,8 @@ async def relevant(client, claim, clauses, keep=5):
         if len(batch) <= keep:
             return batch
         options = {c["id"]: f"{c['heading']}: {c['text']}" for c in batch}
-        answer = await choose(client, {"claim": claim}, "Which clause decides whether this claim is true?", options)
-        chances = answer.probabilities
+        answers = await choose(client, {"claim": claim}, clause=("Which clause decides whether this claim is true?", options))
+        chances = answers["clause"].probabilities
         return sorted(batch, key=lambda c: -chances.get(c["id"], 0))[:keep]
     found = [c for group in await asyncio.gather(*(top(b) for b in batches(clauses))) for c in group]
     return found if len(found) <= keep else await relevant(client, claim, found, keep)
@@ -271,22 +365,27 @@ VERDICTS = {
 
 async def check(client, claim, clauses):
     near = await relevant(client, claim, clauses)
-    state = {"document": {c["id"]: f"{c['heading']}: {c['text']}" for c in near}, "salesperson_claim": claim}
-    verdict, source = await asyncio.gather(
-        choose(client, state, "Compare the salesperson's claim with the document.", VERDICTS),
-        choose(client, state, "Which clause is the best evidence about the claim?",
-               {c["id"]: f"{c['heading']}: {c['text']}" for c in near}) if len(near) > 1 else asyncio.sleep(0))
-    name = verdict.choice if verdict.confidence >= MIN_CONFIDENCE else "unsure"
-    clause = near[0] if len(near) == 1 else next(c for c in near if c["id"] == source.choice)
+    texts = {c["id"]: f"{c['heading']}: {c['text']}" for c in near}
+    questions = {"verdict": ("Compare the salesperson's claim with the document.", VERDICTS)}
+    if len(near) > 1:
+        questions["source"] = ("Which clause is the best evidence about the claim?", texts)
+    answers = await choose(client, {"document": texts, "salesperson_claim": claim}, **questions)
+    verdict = answers["verdict"]
+    enough = MIN_FOR_TRUE if verdict.choice == "supported" else MIN_CONFIDENCE
+    name = verdict.choice if verdict.confidence >= enough else "unsure"
+    if name == "unsure" and verdict.probabilities.get("supported", 1) < 0.1:
+        name = "not_mentioned"  # torn only between "says otherwise" and "says nothing": either way the paper does not back it
+    clause = near[0] if len(near) == 1 else next(c for c in near if c["id"] == answers["source"].choice)
     return {"verdict": name, "confidence": round(verdict.confidence, 2),
             "clause": None if name in ("not_mentioned", "praise") else clause}
 
 
 async def explain(client, claim, clause, language):
+    await CHAT.wait()
     reply = await client.chat.completions(
-        model=FAST, temperature=0, max_tokens=150,
+        model=FAST, temperature=0, max_tokens=150, request_options=RETRY,
         messages=[{"role": "user", "content":
-                   f"A salesperson claimed: {claim}\nThe document says: {clause['text']}\n\n"
+                   f"A salesperson claimed: {claim}\nThe document says, under the heading '{clause.get('heading', '')}': {clause['text']}\n\n"
                    f"In one short, simple {LANGUAGES[language]} sentence, tell the customer what the document really "
                    "says about this. Use only facts from the document, and do not add a condition or link facts that the document "
                    "does not link. No introduction."}])
@@ -305,7 +404,7 @@ def script(findings, cost):
         parts.append("This does not match the paper either." if paper in seen else f"But the paper says: {paper}")
         seen.add(paper)
     for f in [f for f in findings if f["verdict"] == "not_mentioned"][:3]:
-        parts.append(f"The agent also said: {sentence(f['claim'])} This is not written in the paper. Ask for it in writing.")
+        parts.append(f"The agent also said: {sentence(f['claim'])} The paper does not confirm this. Ask for it in writing.")
     if not parts:
         parts.append("The claims that could be checked matched the paper.")
     if cost and cost_clause(cost)["text"] not in seen:
@@ -316,7 +415,8 @@ def script(findings, cost):
 async def sum_up(client, findings, cost, language):
     async def shorten(f):  # tables and long clauses are hard to listen to
         if f["verdict"] == "contradicted" and f.get("clause") and (
-                len(f["clause"]["text"]) > 260 or "|" in f["clause"]["text"]):
+                len(f["clause"]["text"]) > 260 or "|" in f["clause"]["text"]
+                or re.search(r"exclu|waiting|not covered", f["clause"].get("heading", ""), re.I)):  # the text alone hides that it is excluded
             f = {**f, "clause": {"text": await explain(client, f["claim"], f["clause"], "en-IN")}}
         return f
     english = text = script(await asyncio.gather(*(shorten(f) for f in findings)), cost)

@@ -5,7 +5,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, className, text) => Object.assign(document.createElement(tag), { className: className || "", textContent: text || "" });
 const rupees = n => "₹" + Math.round(n).toLocaleString("en-IN");
 const LANGUAGES = { "hi-IN": "हिन्दी", "en-IN": "English", "bn-IN": "বাংলা", "ta-IN": "தமிழ்", "te-IN": "తెలుగు", "mr-IN": "मराठी", "gu-IN": "ગુજરાતી", "kn-IN": "ಕನ್ನಡ", "ml-IN": "മലയാളം", "pa-IN": "ਪੰਜਾਬੀ", "od-IN": "ଓଡ଼ିଆ" };
-const VERDICTS = { contradicted: "The paper says otherwise", supported: "Matches the paper", not_mentioned: "Not in the paper. Ask for it in writing.", unsure: "Not clear. Read this part yourself." };
+const VERDICTS = { contradicted: "The paper says otherwise", supported: "Matches the paper", not_mentioned: "The paper does not back this. Ask for it in writing.", unsure: "Not clear. Read this part yourself." };
 
 for (const [code, name] of Object.entries(LANGUAGES)) {
   $("language").add(new Option(name, code));
@@ -22,21 +22,40 @@ let session = null;   // what is running now
 function say(id, text, bad = false) { $(id).textContent = text; $(id).classList.toggle("bad", bad); }
 
 // ---------- the document ----------
-async function drawPdf(data, holder, only) {
+async function drawPage(pdf, n) {
+  const page = await pdf.getPage(n), view = page.getViewport({ scale: 1.8 });
+  const canvas = Object.assign(document.createElement("canvas"), { width: view.width, height: view.height });
+  await page.render({ canvasContext: canvas.getContext("2d"), viewport: view }).promise;
+  return canvas;
+}
+let near = null;  // watches which pages are close to the screen
+async function openPdf(data, holder) {
+  // A 50-page policy drawn at once would fill a phone's memory, so only pages near the screen are drawn.
   const pdf = await pdfjs.getDocument(data).promise;
-  for (let n = 1; n <= pdf.numPages; n++) {
-    if (only && n !== only) continue;
-    const page = await pdf.getPage(n), view = page.getViewport({ scale: 1.8 });
-    const canvas = Object.assign(document.createElement("canvas"), { width: view.width, height: view.height });
-    await page.render({ canvasContext: canvas.getContext("2d"), viewport: view }).promise;
-    addPage(holder, canvas, n);
-  }
+  const sizes = await Promise.all(Array.from({ length: pdf.numPages }, async (_, i) => (await pdf.getPage(i + 1)).getViewport({ scale: 1 })));
+  near?.disconnect();
+  near = new IntersectionObserver(entries => entries.forEach(async ({ target, isIntersecting }) => {
+    target.wanted = isIntersecting;
+    if (!isIntersecting) return target.querySelector("canvas")?.remove();
+    if (target.busy || target.querySelector("canvas")) return;
+    target.busy = true;
+    try {
+      const canvas = await drawPage(pdf, +target.dataset.page);
+      if (target.wanted) target.prepend(canvas);
+    } finally { target.busy = false; }
+  }), { root: holder, rootMargin: "150% 0px" });
+  sizes.forEach((size, i) => {
+    const page = addPage(holder, "", i + 1);
+    page.style.aspectRatio = `${size.width} / ${size.height}`;
+    near.observe(page);
+  });
 }
 function addPage(holder, picture, number) {
   const page = el("div", "page");
   page.dataset.page = number;
   page.append(picture);
   holder.append(page);
+  return page;
 }
 function mark(clause, verdict) {
   if (!clause?.box) return null;
@@ -77,7 +96,7 @@ $("file").onchange = async () => {
   const file = $("file").files[0];
   if (!file) return;
   $("trySample").disabled = $("file").disabled = true;
-  say("startStatus", "Reading your document. This can take a minute.");
+  say("startStatus", "Reading your document. A long policy can take a minute.");
   try {
     const form = new FormData();
     form.append("file", file);
@@ -87,7 +106,7 @@ $("file").onchange = async () => {
     if (!reply.ok) throw new Error(body.detail || "The document could not be read. Try again.");
     doc = body;
     $("paper").replaceChildren();
-    if (file.type === "application/pdf") await drawPdf({ data: await file.arrayBuffer() }, $("paper"));
+    if (file.type === "application/pdf") await openPdf({ data: await file.arrayBuffer() }, $("paper"));
     else {
       const img = Object.assign(new Image(), { src: URL.createObjectURL(file), alt: "Your document" });
       await img.decode();
@@ -108,7 +127,7 @@ $("trySample").onclick = async () => {
   try {
     doc = await (await fetch("/sample")).json();
     $("paper").replaceChildren();
-    await drawPdf("/sample/policy.pdf", $("paper"));
+    await openPdf("/sample/policy.pdf", $("paper"));
     sampleMode = true;
     openDesk();
     await start(audio);
@@ -192,7 +211,7 @@ function hear(run, m) {
     const slip = el("div", `slip ${m.verdict}`);
     slip.append(el("p", "verdict", VERDICTS[m.verdict]), el("p", "why", m.verdict === "not_mentioned" ? m.said : ""));
     if (m.clause?.page) {
-      const place = m.clause.label ? `clause ${m.clause.label}` : m.clause.heading;
+      const place = m.clause.label ? `clause ${m.clause.label}` : m.clause.heading.split(" > ").pop();
       const link = el("button", "", `Page ${m.clause.page}${place ? ", " + place : ""}`);
       link.onclick = () => goTo(m.clause);
       slip.append(link);
@@ -258,9 +277,8 @@ $("listen").onclick = () => session ? stop(session) : start(new AudioContext());
 (async () => {
   try {
     const sample = await (await fetch("/sample")).json();
-    const holder = document.createDocumentFragment();
-    await drawPdf("/sample/policy.pdf", holder, 2);
-    const page = holder.firstChild, clause = sample.clauses.find(c => c.label === "5.3");
+    const pdf = await pdfjs.getDocument("/sample/policy.pdf").promise;
+    const page = addPage(document.createDocumentFragment(), await drawPage(pdf, 2), 2), clause = sample.clauses.find(c => c.label === "5.3");
     const m = el("div", "mark new contradicted"), [x1, y1, x2, y2] = clause.box;
     Object.assign(m.style, { left: x1 * 100 + "%", top: y1 * 100 + "%", width: (x2 - x1) * 100 + "%", height: (y2 - y1) * 100 + "%" });
     page.append(m);
