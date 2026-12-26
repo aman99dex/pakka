@@ -249,12 +249,12 @@ async function finish(run) {
   const wasSample = sampleMode;
   sampleMode = false;
   say("deskStatus", run.failed || (wasSample ? "That was the sample. Start listening to read a claim aloud yourself." : ""), !!run.failed);
-  if (findings.length) await summarise();
+  if (findings.length) await summarise(!!run.failed);
   else if (!run.failed) say("deskStatus", "No claims were heard. Move the phone closer and start again.");
 }
-async function summarise() {
+async function summarise(cutShort) {
   const box = $("summary"), count = findings.filter(f => f.verdict === "contradicted").length;
-  const title = el("h2", "", count ? `${count} ${count === 1 ? "claim does" : "claims do"} not match the paper` : "No claim went against the paper");
+  const title = el("h2", "", count ? `${count} ${count === 1 ? "claim does" : "claims do"} not match the paper` : cutShort ? "Pakka stopped before the end" : "No claim went against the paper");
   const text = el("p", "", "Preparing your summary.");
   box.replaceChildren(title, text);
   box.hidden = false;
@@ -267,8 +267,9 @@ async function summarise() {
     const audio = Object.assign(el("audio"), { controls: true, src: "data:audio/mpeg;base64," + body.audio });
     box.append(audio);
     audio.play().catch(() => {});  // some browsers want a tap first; the player is there for that
-  } catch {
-    text.textContent = "The spoken summary could not be made. Your checked claims are still below.";
+  } catch (error) {
+    text.textContent = error.message?.includes("limit for today") ? error.message + " Your checked claims are still below."
+      : "The spoken summary could not be made. Your checked claims are still below.";
   }
 }
 $("listen").onclick = () => session ? stop(session) : start(new AudioContext());

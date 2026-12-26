@@ -67,6 +67,7 @@ Four conversations at once on the 53-page policy, with voices talking over each 
 
 - Pakka cannot tell who is speaking, so a customer's own statement may also be checked.
 - PDFs can have up to 100 pages. A PDF locked with a password has to be saved without it first.
+- A public server stops for the day after about ₹60 of Sarvam credits. Set `DAILY_RUPEES` to change it. The count starts again when the server restarts.
 - One server takes four conversations at a time, to stay inside Sarvam's pay-as-you-go limits.
 - When one document describes several plan options, Pakka can mix up their rules.
 - Pakka compares words with a document. It does not give financial advice.

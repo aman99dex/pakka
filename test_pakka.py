@@ -5,7 +5,7 @@ import time
 
 from pypdf import PdfReader, PdfWriter
 
-from pakka import PAYS_ALONG_THE_WAY, Pace, as_number, batches, cost_clause, in_document, indian, loan_cost, numbers, savings_cost, script, split_pdf, to_clauses
+from pakka import PAYS_ALONG_THE_WAY, DayOver, Pace, Spending, as_number, batches, cost_clause, in_document, indian, loan_cost, numbers, savings_cost, script, split_pdf, to_clauses
 
 r = savings_cost(50_000, 10, 820_000, 20)
 assert r["you_pay"] == 500_000 and abs(r["rate"] - 0.0323) < 0.001, r
@@ -74,4 +74,27 @@ async def rush():
     return time.monotonic() - start
 assert 0.35 < asyncio.run(rush()) < 1.5
 assert PAYS_ALONG_THE_WAY.search("Regular Guaranteed Income of Rs 93,460") and not PAYS_ALONG_THE_WAY.search("Maturity benefit")
+
+day, real_time = Spending(limit=10), time.time
+day.need(9)
+day.add(9)
+for rupees, message in ((2, "too long"), (0, None)):
+    try:
+        day.need(rupees)
+        assert message is None
+    except DayOver as error:
+        assert message and message in str(error)
+day.add(1)
+try:
+    day.need()
+    raise AssertionError("the day's limit did not hold")
+except DayOver as error:
+    assert "limit for today" in str(error)
+time.time = lambda: real_time() + 86400
+day.need(9)  # a new day starts from zero
+time.time = lambda: 18.5 * 3600 - 1
+before = (day.left(), day.day)[1]
+time.time = lambda: 18.5 * 3600  # 18:30 UTC is midnight in India
+assert (day.left(), day.day)[1] == before + 1
+time.time = real_time
 print("ok")

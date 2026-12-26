@@ -3,6 +3,7 @@ import asyncio
 import base64
 import json
 import logging
+import os
 import time
 from collections import defaultdict, deque
 from pathlib import Path
@@ -12,7 +13,8 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sarvamai import RealtimeAudioInput, RealtimeEnd
 
-from pakka import (LANGUAGES, check, cost_clause, explain, find_claims, make_client, read_document, real_cost, sum_up)
+from pakka import (LANGUAGES, PER_AUDIO_SECOND, SPENDING, DayOver, check, cost_clause, explain, find_claims, make_client,
+                   read_document, real_cost, sum_up)
 
 HERE = Path(__file__).parent
 TYPES = {"application/pdf", "image/jpeg", "image/png"}
@@ -23,8 +25,9 @@ live = set()
 log = logging.getLogger("uvicorn.error")
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 client = make_client()
+SPENDING.limit = float(os.environ.get("DAILY_RUPEES", 60))
 
-# ponytail: per-process limits so a public link cannot drain the Sarvam credits; use a shared store if run on many servers
+# ponytail: per-visitor limits, kept per process; use a shared store if run on many servers
 uses = defaultdict(deque)
 
 
@@ -80,6 +83,8 @@ async def document(request: Request, file: UploadFile = File(...), language: str
     suffix = {"application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png"}[file.content_type]
     try:
         clauses = await read_document(client, f"document.{suffix}", data, file.content_type, language)
+    except DayOver as error:
+        raise HTTPException(429, str(error))
     except ValueError as error:
         raise HTTPException(422, str(error))
     except Exception:
@@ -97,6 +102,10 @@ async def document(request: Request, file: UploadFile = File(...), language: str
 
 @app.post("/summary")
 async def summary(request: Request):
+    try:
+        SPENDING.need()
+    except DayOver as error:
+        raise HTTPException(429, str(error))
     if not allow(request.client.host, "summary", 30):
         raise HTTPException(429, "Too many summaries this hour. Try again later.")
     try:
@@ -129,6 +138,7 @@ async def listen(ws: WebSocket):
         clauses, cost, language = clean_clauses(start.get("clauses")), clean_cost(start.get("cost")), start["language"]
         if language not in LANGUAGES:
             raise ValueError("Choose a language from the list.")
+        SPENDING.need()
         if len(live) >= MAX_LIVE:
             raise ValueError("Pakka is busy with other conversations. Try again in a few minutes.")
         if not allow(ws.client.host, "listen", 20):
@@ -136,7 +146,7 @@ async def listen(ws: WebSocket):
     except WebSocketDisconnect:
         return
     except (ValueError, KeyError, TypeError, AttributeError) as error:
-        await send(type="error", text=str(error) if type(error) is ValueError else "Could not start listening.")
+        await send(type="error", text=str(error) if type(error) in (ValueError, DayOver) else "Could not start listening.")
         return await ws.close()
     if cost:
         clauses.append(cost_clause(cost))
@@ -174,6 +184,8 @@ async def listen(ws: WebSocket):
                     if message["type"] == "websocket.disconnect":
                         raise WebSocketDisconnect()
                     if message.get("bytes"):
+                        SPENDING.need()
+                        SPENDING.add(len(message["bytes"]) / 32_000 * PER_AUDIO_SECOND)  # 16,000 samples of 2 bytes a second
                         audio = base64.b64encode(message["bytes"]).decode()
                         await speech.send_realtime_audio_input(RealtimeAudioInput(audio=audio))
                     elif message.get("text"):  # the browser pressed stop
@@ -212,6 +224,9 @@ async def listen(ws: WebSocket):
         await ws.close()
     except WebSocketDisconnect:
         pass
+    except DayOver as error:
+        await send(type="error", text=str(error))
+        await ws.close()
     except TimeoutError:
         await send(type="error", text="Listening stops after 15 minutes. Start again to continue.")
         await ws.close()

@@ -57,6 +57,45 @@ CHAT, PRISM = Pace(60), Pace(120)
 RETRY = {"max_retries": 4}
 
 
+class DayOver(ValueError):
+    pass
+
+
+class Spending:
+    """Adds up what today's Sarvam use costs, in rupees, so a public link cannot use up the credits."""
+    def __init__(self, limit=float("inf")):
+        self.limit, self.day, self.spent = limit, None, 0.0
+
+    def add(self, rupees):
+        self.left()
+        self.spent += rupees
+
+    def left(self):
+        today = int((time.time() + 5.5 * 3600) // 86400)  # the day changes at midnight in India
+        if today != self.day:
+            self.day, self.spent = today, 0.0
+        return self.limit - self.spent
+
+    def need(self, rupees=0.0):
+        left = self.left()
+        if left <= 0:
+            raise DayOver("Pakka has reached its limit for today. It opens again at midnight, India time.")
+        if rupees > left:
+            raise DayOver("This document is too long for what is left of today's limit. Try a shorter one, or come back tomorrow.")
+
+
+# ponytail: counted in memory, so a restart starts the day again; keep it in a database if the server restarts often
+SPENDING = Spending()
+# pay-as-you-go prices in rupees, December 2026: https://docs.sarvam.ai/api/getting-started/pricing
+PER_PAGE, PER_AUDIO_SECOND, PER_LETTER = 0.50, 0.49 / 60, 2 / 1000  # a letter costs the same translated or spoken
+CHAT_IN, CHAT_OUT, PRISM_IN = 10 / 1e6, 25 / 1e6, 4 / 1e6
+
+
+def pay_chat(reply):
+    if reply.usage:
+        SPENDING.add(reply.usage.prompt_tokens * CHAT_IN + reply.usage.completion_tokens * CHAT_OUT)
+
+
 # ---------- reading the document ----------
 
 def plain(text):
@@ -157,6 +196,9 @@ async def read_document(client, filename, data, mime, language="en-IN"):
         raise
     except Exception:
         raise ValueError("This PDF is damaged. Try another copy.")
+    pages = sum(len(PdfReader(io.BytesIO(part)).pages) for part in parts) if mime == "application/pdf" else 1
+    SPENDING.need(pages * PER_PAGE)
+    SPENDING.add(pages * PER_PAGE)
     read = await asyncio.gather(*(read_part(client, filename, part, mime, language) for part in parts))
     return to_clauses([{**page, "page_num": page["page_num"] + 20 * i} for i, pages in enumerate(read) for page in pages])
 
@@ -182,6 +224,7 @@ async def ask_json(client, model, system, user):
         reply = await client.chat.completions(
             model=model, temperature=0, response_format={"type": "json_object"}, max_tokens=1500, request_options=RETRY,
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}])
+        pay_chat(reply)
         try:
             return json.loads(reply.choices[0].message.content)
         except (json.JSONDecodeError, TypeError):
@@ -328,6 +371,8 @@ async def choose(client, state, **questions):
         model="sarvam-prism", state=state, request_options=RETRY,
         questions={name: {"type": "choice", "instructions": instructions, "criteria": options}
                    for name, (instructions, options) in questions.items()})
+    if reply.usage:
+        SPENDING.add((reply.usage.input_tokens or 0) * PRISM_IN)
     return reply.answers
 
 
@@ -389,6 +434,7 @@ async def explain(client, claim, clause, language):
                    f"In one short, simple {LANGUAGES[language]} sentence, tell the customer what the document really "
                    "says about this. Use only facts from the document, and do not add a condition or link facts that the document "
                    "does not link. No introduction."}])
+    pay_chat(reply)
     return reply.choices[0].message.content.strip()
 
 
@@ -423,9 +469,11 @@ async def sum_up(client, findings, cost, language):
     if language != "en-IN":
         reply = await client.text.translate(input=english[:2000], source_language_code="en-IN",
                                             target_language_code=language, model="sarvam-translate:v1")
+        SPENDING.add(len(english[:2000]) * PER_LETTER)
         text = reply.translated_text.strip()
         if numbers(text) - numbers(english):  # a number changed in translation: use the exact English instead
             text, language = english, "en-IN"
     audio = await client.text_to_speech.convert(text=text[:2000], language_code=language, model="bulbul:v4-flash",
                                                 output_audio_codec="mp3")
+    SPENDING.add(len(text[:2000]) * PER_LETTER)
     return {"text": text, "audio": audio.audios[0]}
