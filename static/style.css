@@ -32,6 +32,24 @@ h1 { font-size: clamp(2.2rem, 4.6vw, 3.9rem); color: var(--ink); font-weight: 70
 .hero blockquote { position: absolute; z-index: 2; top: -1.6rem; right: -.4rem; margin: 0; max-width: 75%; background: var(--ink); color: #fff; font-size: clamp(1.15rem, 1.9vw, 1.6rem); line-height: 1.35; padding: .6rem 1rem; border-radius: 14px 14px 0 14px; }
 .hero figcaption { position: absolute; bottom: 0; left: 0; right: 0; background: var(--paper); padding: .7rem 1rem; font-weight: 500; border-top: 1px solid var(--file-deep); }
 
+.shelf h2 { font-size: 1.35rem; color: var(--ink); }
+.shelf ul { list-style: none; margin: .5rem 0 0; padding: 0; max-height: 15rem; overflow: auto; scrollbar-width: thin; }
+.shelf li { display: flex; align-items: center; gap: .75rem; background: var(--paper); margin-bottom: .5rem; padding-right: .75rem; }
+.shelf .open { flex: 1; min-width: 0; border: 0; border-radius: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; padding: .55rem .9rem; }
+.shelf .open span { display: block; font-weight: 400; font-size: .95rem; color: var(--text); }
+.shelf .drop { border: 0; padding: .3rem; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+
+@media (min-width: 801px) {  /* a returning visitor sees their papers without scrolling */
+  .start:has(#shelf:not([hidden])) { align-items: start; padding-top: 2rem; }
+  .start:has(#shelf:not([hidden])) .hero { align-self: start; margin-top: 1.6rem; }
+  .start:has(#shelf:not([hidden])) h1 { font-size: 2.3rem; }
+  .start:has(#shelf:not([hidden])) .pitch { gap: .8rem; padding-bottom: 1.5rem; }
+}
+
+.past { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; margin-bottom: .75rem; font-size: .95rem; }
+.past button { border-width: 1px; padding: .15rem .6rem; font-weight: 500; white-space: normal; text-align: left; }
+.past button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+
 .desk { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
 @media (min-width: 801px) { body:has(#desk:not([hidden])) { height: 100dvh; } }
 .paper { overflow: auto; scrollbar-width: thin; padding: 0 1.25rem 2rem clamp(1rem, 4vw, 3rem); }
@@ -51,6 +69,7 @@ h1 { font-size: clamp(2.2rem, 4.6vw, 3.9rem); color: var(--ink); font-weight: 70
 .lines { display: flex; flex-direction: column; gap: .5rem; }
 .empty { max-width: 38ch; padding-top: 1rem; }
 .line > p { font-weight: 500; }
+.line .who { font-weight: 700; color: var(--ink); margin-right: .5rem; }
 .slip { background: var(--paper); border-left: 10px solid var(--c); padding: .55rem .9rem .7rem; margin: .35rem 0 .6rem; }
 .verdict { color: var(--d); font-size: 1.3rem; font-weight: 700; }
 .slip .why { font-size: 1.1rem; }

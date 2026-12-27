@@ -5,7 +5,7 @@ import time
 
 from pypdf import PdfReader, PdfWriter
 
-from pakka import PAYS_ALONG_THE_WAY, DayOver, Pace, Spending, as_number, batches, cost_clause, in_document, indian, loan_cost, numbers, savings_cost, script, split_pdf, to_clauses
+from pakka import PAYS_ALONG_THE_WAY, DayOver, Pace, Spending, as_number, batches, cost_clause, in_document, indian, loan_cost, numbers, same_amounts, savings_cost, script, split_pdf, to_clauses
 
 r = savings_cost(50_000, 10, 820_000, 20)
 assert r["you_pay"] == 500_000 and abs(r["rate"] - 0.0323) < 0.001, r
@@ -97,4 +97,11 @@ before = (day.left(), day.day)[1]
 time.time = lambda: 18.5 * 3600  # 18:30 UTC is midnight in India
 assert (day.left(), day.day)[1] == before + 1
 time.time = real_time
+# a zero the model dropped or added is put back, and nothing else is touched
+line = "जी, 50,000 साल का मतलब है 10 साल में 50,00,000 जमा होंगे।"
+assert same_amounts("5,00,000 will be deposited in 10 years.", line) == "50,00,000 will be deposited in 10 years."
+assert same_amounts("50,000 a year is 50,00,000 in 10 years.", line) == "50,000 a year is 50,00,000 in 10 years."
+assert same_amounts("500000 will be deposited.", line) == "50,00,000 will be deposited."
+assert same_amounts("You get 5,00,000.", "50,000 हर साल, कुल 5 lakh") == "You get 5,00,000."
+assert same_amounts("It gives 12% for 10 years.", line) == "It gives 12% for 10 years."
 print("ok")

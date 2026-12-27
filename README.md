@@ -6,6 +6,8 @@ Someone is selling your parents a policy: "12% guaranteed, withdraw anytime." Th
 
 **[Watch it catch three claims in 30 seconds](https://cdn.jsdelivr.net/gh/aman99dex/pakka@dc9e31b/demo/pakka-live.mp4)** (a live run on the sample policy, with Bulbul voices)
 
+No salesperson around? **Talk to a pushy agent** starts an AI agent that tries to sell you the made-up policy, in Hindi, while Pakka checks what it says.
+
 1. Add the policy or loan paper, as a PDF or a photo.
 2. Put the phone on the table and start listening.
 3. Each claim is marked on the real page: matches, says otherwise, or not backed by the paper.
@@ -47,7 +49,7 @@ Choices that keep it honest:
 - **Code writes the summary** from checked claims. The model only translates it. If a number changes in translation, the English version is used.
 - **It can say "not clear".** Below 60% confidence, or 70% before calling a claim true, Pakka asks you to read the clause yourself.
 - **No figure beats a wrong figure.** Plans that also pay an income during the term get no yearly return, because the simple sum would be wrong.
-- **Pakka saves nothing.** Audio and documents go to Sarvam's API for processing. The server keeps no copy.
+- **Your papers stay in your browser.** Audio and documents go to Sarvam's API for processing. The server keeps no copy. Papers and past checks are saved in the browser you used, until you delete them there. Audio is never saved.
 
 ## Tests
 

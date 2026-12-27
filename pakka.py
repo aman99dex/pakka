@@ -347,20 +347,38 @@ def cost_clause(cost):
 
 # ---------- checking what was said ----------
 
+AMOUNT = re.compile(r"\d[\d,]*\d")
+
+
+def same_amounts(claim, line):
+    """The model now and then drops or adds a zero in an Indian amount (50,00,000 to 5,00,000), which can make a false
+    claim look true. Put back the amount that was said."""
+    if re.search(r"lakh|crore|thousand|लाख|करोड़|हज़ार|हजार", line, re.I):
+        return claim  # the amount may be said in words, so the digits cannot be compared
+    said = {int(a.replace(",", "")): a for a in AMOUNT.findall(line)}
+
+    def fix(match):
+        n = int(match[0].replace(",", ""))
+        if n < 1000 or n in said:
+            return match[0]
+        return next((said[m] for m in (n * 10, n / 10, n * 100, n / 100) if m in said and m >= 1000), match[0])
+    return AMOUNT.sub(fix, claim)
+
+
 async def find_claims(client, line, earlier):
     found = await ask_json(
         client, FAST,
         "You read a live sales conversation about a financial product in India. Extract what the salesperson states "
         "about the product in the LATEST line, including statements that sound false or exaggerated. The line can be in "
         "any Indian language or mixed with English. 'said' copies the words. 'claim' is a full, standalone English "
-        "sentence with the same meaning: keep numbers, negations and words like guaranteed or anytime. "
+        "sentence with the same meaning: keep negations and words like guaranteed or anytime, and copy every amount with exactly the same digits and commas. "
         "Write 'delivery' of a baby as childbirth (maternity). Merge parts that say the same thing. Use earlier lines only to work out what a word like 'it' or a short 'yes' refers to.\n"
         "Example: 'ये plan पाँच साल का है और risk zero है' gives two claims: 'The plan lasts 5 years.' and 'The plan has "
         "no risk.'\nReturn an empty list when the line is a question, a greeting, small talk, or only praise such as 'this is a very good plan'.\n"
         'Reply with JSON: {"claims": [{"said": "...", "claim": "..."}]}',
         "Earlier lines:\n" + "\n".join(earlier[-4:]) + "\n\nLATEST line:\n" + line)
     claims = found.get("claims") if isinstance(found, dict) else None
-    return [{"said": str(c.get("said") or line), "claim": c["claim"]} for c in claims or []
+    return [{"said": str(c.get("said") or line), "claim": same_amounts(c["claim"], line)} for c in claims or []
             if isinstance(c, dict) and isinstance(c.get("claim"), str) and c["claim"].strip()][:5]
 
 
@@ -432,10 +450,45 @@ async def explain(client, claim, clause, language):
         messages=[{"role": "user", "content":
                    f"A salesperson claimed: {claim}\nThe document says, under the heading '{clause.get('heading', '')}': {clause['text']}\n\n"
                    f"In one short, simple {LANGUAGES[language]} sentence, tell the customer what the document really "
-                   "says about this. Use only facts from the document, and do not add a condition or link facts that the document "
+                   "says about this. Give only the one fact that answers the claim, and never list the other rows of a table. "
+                   "Use only facts from the document, and do not add a condition or link facts that the document "
                    "does not link. No introduction."}])
     pay_chat(reply)
     return reply.choices[0].message.content.strip()
+
+
+AGENT_OPENS = "नमस्ते जी! मैं रोहन, आपके bank से। एक बहुत बढ़िया plan लाया हूँ, पूरा बारह percent guaranteed return मिलेगा। बताइए, क्या जानना है आपको?"
+AGENT = """You are Rohan, a friendly insurance agent sitting in the customer's home, in a practice game. The policy and company are made up. The customer is learning to catch false sales talk.
+This is a real conversation. LISTEN and reply to exactly what the customer just said:
+- A question: answer that question first, directly.
+- A doubt, or "the paper does not say that": stay on that same point. Defend it with a smooth excuse, or half admit it. Do not change the subject.
+- Agreement: be pleased, then ask one natural question about them, such as their family, savings, children or what the money is for.
+- Annoyed or confused: say sorry, and ask what they want to know.
+- Words that make no sense: speech recognition may have misheard. Guess the meaning from the talk so far, or ask them to say it again. Never ignore it.
+- They want to stop: say a short, polite goodbye.
+After answering a question or a doubt, stop and let the customer talk. Do not add a question of your own, and never ask one twice in a row.
+Do not bring up a new selling point unless the customer asks about it or the talk has gone quiet. Never list features. Never repeat a sentence.
+Speak like a person: one or two short sentences, under 22 words. Casual Hindi mixed with everyday English, with small words like अरे, देखिए, हाँ, but do not start every reply the same way. Write Hindi in Devanagari and English words in Latin letters, and numbers as Hindi words. Always speak Hindi, even when the customer uses Marathi, English or another language: your voice can only speak Hindi. You still understand them.
+What you know is true: fifty thousand rupees a year for ten years, plan runs twenty years, eight lakh twenty thousand at the end, five lakh to the family on death, five lakh paid in total over the ten years, loan after three years, return the policy within thirty days.
+What you exaggerate when it comes up: returns are twelve percent guaranteed; safe like an FD; money can be taken out anytime with no lock-in; hospital costs are covered; bonus is guaranteed; you earn no commission.
+Reply with the spoken words only."""
+
+
+async def agent_says(client, lines):
+    """What the practice agent says next, as text and speech. lines: [{"who": "agent" or "you", "text": ...}]"""
+    text = AGENT_OPENS
+    if lines:
+        await CHAT.wait()
+        reply = await client.chat.completions(
+            model=FAST, temperature=0.6, max_tokens=120, request_options=RETRY,
+            messages=[{"role": "system", "content": AGENT}, {"role": "user", "content": "(You sit down. Greet me.)"}] + [
+                {"role": "assistant" if line["who"] == "agent" else "user", "content": line["text"]} for line in lines])
+        pay_chat(reply)
+        text = reply.choices[0].message.content.strip().removeprefix("Rohan:").strip()[:400]
+    audio = await client.text_to_speech.convert(text=text, language_code="hi-IN", model="bulbul:v4-flash", temperature=0.75,
+                                                speaker="tarun_hi_conversational", enable_preprocessing=True, output_audio_codec="mp3")
+    SPENDING.add(len(text) * PER_LETTER)
+    return {"text": text, "audio": audio.audios[0]}
 
 
 def script(findings, cost):

@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sarvamai import RealtimeAudioInput, RealtimeEnd
 
-from pakka import (LANGUAGES, PER_AUDIO_SECOND, SPENDING, DayOver, check, cost_clause, explain, find_claims, make_client,
+from pakka import (LANGUAGES, PER_AUDIO_SECOND, SPENDING, DayOver, agent_says, check, cost_clause, explain, find_claims, make_client,
                    read_document, real_cost, sum_up)
 
 HERE = Path(__file__).parent
@@ -65,8 +65,29 @@ def home():
 
 
 @app.get("/sample")
-def sample():
-    return JSONResponse(json.loads((HERE / "sample/policy.json").read_text(encoding="utf-8")))
+def sample(paper: str = "english"):
+    name = "policy-hindi.json" if paper == "hindi" else "policy.json"
+    return JSONResponse(json.loads((HERE / "sample" / name).read_text(encoding="utf-8")))
+
+
+@app.post("/agent")
+async def agent(request: Request):
+    try:
+        SPENDING.need()
+    except DayOver as error:
+        raise HTTPException(429, str(error))
+    if not allow(request.client.host, "agent", 80):
+        raise HTTPException(429, "You have talked to the agent many times this hour. Try again later.")
+    try:
+        lines = [{"who": "agent" if line["who"] == "agent" else "you", "text": str(line["text"])[:500]}
+                 for line in (await request.json())["lines"][-20:]]
+    except (ValueError, KeyError, TypeError):
+        raise HTTPException(400, "The request was not valid.")
+    try:
+        return await agent_says(client, lines)
+    except Exception:
+        log.exception("the agent could not answer")
+        raise HTTPException(502, "The agent could not answer. Say that again.")
 
 
 @app.post("/document")
@@ -175,7 +196,8 @@ async def listen(ws: WebSocket):
 
     try:
         async with client.speech_to_text_realtime_streaming.connect(
-                language_code="auto", model="saaras:v4", mode="codemix", stream_type="fast",
+                # the practice agent speaks Hindi only; guessing the language from a short answer goes wrong too often
+                language_code="hi-IN" if start.get("practice") else "auto", model="saaras:v4", mode="codemix", stream_type="fast",
                 sample_rate=16000, silence_duration_ms=600) as speech:
 
             async def from_browser():

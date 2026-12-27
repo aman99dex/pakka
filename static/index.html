@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="darkreader-lock">
 <title>Pakka? Check a sales pitch against the paper</title>
 <meta name="description" content="Pakka listens while someone sells you a policy or loan, and shows you what the document really says.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -22,12 +23,17 @@
     <p>Add the policy or loan paper, then keep your phone on the table while the salesperson talks. Pakka checks each claim against the document as it is spoken.</p>
     <div class="actions">
       <button id="trySample" class="main">Play a sample pitch</button>
+      <button id="tryAgent">Talk to a pushy agent</button>
       <label class="button" for="file">Add your document</label>
       <input id="file" type="file" accept="application/pdf,image/jpeg,image/png">
     </div>
     <label class="pick small">Your document is in <select id="paperLanguage"></select></label>
-    <p class="note">PDF up to 20 pages, or a photo. Sarvam AI reads it to check the claims. Pakka itself saves nothing.</p>
+    <p class="note">PDF up to 20 pages, or a photo. Sarvam AI reads it to check the claims. Your papers are saved only in this browser, until you delete them.</p>
     <p id="startStatus" class="status" role="status"></p>
+    <section id="shelf" class="shelf" hidden>
+      <h2>Your papers</h2>
+      <ul id="papers"></ul>
+    </section>
   </section>
   <figure class="hero">
     <blockquote lang="hi">“पैसा आप कभी भी निकाल सकते हैं।”</blockquote>
@@ -41,6 +47,7 @@
   <section class="talk" aria-label="The conversation">
     <div id="feed" class="feed">
     <div id="cost" class="cost" hidden></div>
+    <div id="past" class="past" hidden></div>
     <div id="summary" class="summary" hidden></div>
     <div id="lines" class="lines" aria-live="polite">
       <p id="empty" class="empty">Tell the salesperson you are using Pakka, then start listening. Each claim they make will appear here.</p>
