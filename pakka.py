@@ -374,7 +374,7 @@ async def find_claims(client, line, earlier):
         "sentence with the same meaning: keep negations and words like guaranteed or anytime, and copy every amount with exactly the same digits and commas. "
         "Write 'delivery' of a baby as childbirth (maternity). Merge parts that say the same thing. Use earlier lines only to work out what a word like 'it' or a short 'yes' refers to.\n"
         "Example: 'ये plan पाँच साल का है और risk zero है' gives two claims: 'The plan lasts 5 years.' and 'The plan has "
-        "no risk.'\nReturn an empty list when the line is a question, a greeting, small talk, or only praise such as 'this is a very good plan'.\n"
+        "no risk.'\nOne line often mixes a greeting, a claim and a question: skip the greeting and the question, and still return the claim. Return an empty list only when the whole line is questions, greetings, small talk, or praise such as 'this is a very good plan'.\n"
         'Reply with JSON: {"claims": [{"said": "...", "claim": "..."}]}',
         "Earlier lines:\n" + "\n".join(earlier[-4:]) + "\n\nLATEST line:\n" + line)
     claims = found.get("claims") if isinstance(found, dict) else None

@@ -282,7 +282,12 @@ async function start(audio) {
       if (sampleMode) run.source.start();
       else say("deskStatus", "Listening.");
     };
-    ws.onmessage = e => { if (session === run) hear(run, JSON.parse(e.data)); };
+    ws.onmessage = e => {
+      if (session !== run) return;
+      const m = JSON.parse(e.data);
+      hear(run, m);
+      if (m.type === "done" || m.type === "error") { finish(run); ws.close(); }  // some hosts take 20 seconds to pass on the server's own close
+    };
     ws.onclose = () => finish(run);
   } catch (error) {
     if (!run.ended) run.failed = error.name === "NotAllowedError" ? "Pakka needs the microphone. Allow it in your browser, then start again."

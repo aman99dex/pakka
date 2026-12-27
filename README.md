@@ -4,6 +4,8 @@
 
 Someone is selling your parents a policy: "12% guaranteed, withdraw anytime." The document says something else, on page 2, in English, in small print. Pakka listens to the pitch and checks each claim against the document while the salesperson is still talking.
 
+**[Try it live](https://pakka-dis5.onrender.com)** (free hosting: the first visit can take a minute to wake up)
+
 **[Watch it catch three claims in 30 seconds](https://cdn.jsdelivr.net/gh/aman99dex/pakka@dc9e31b/demo/pakka-live.mp4)** (a live run on the sample policy, with Bulbul voices)
 
 No salesperson around? **Talk to a pushy agent** starts an AI agent that tries to sell you the made-up policy, in Hindi, while Pakka checks what it says.
@@ -54,13 +56,13 @@ Choices that keep it honest:
 ## Tests
 
 - `python test_pakka.py` checks the maths, clause splitting and summary, offline.
-- `python eval.py` runs 35 labelled claims in Hinglish, Hindi, Tamil, Bengali, Telugu and Marathi through the real API.
+- `python eval.py` runs 40 labelled claims in Hinglish, Hindi, Tamil, Bengali, Telugu and Marathi through the real API.
 
 - `python eval_real.py folder lic hdfclife ergo sbi` runs 96 labelled claims about four real, public insurance documents of 18 to 53 pages. Add `fresh` for 28 more. The file says which PDFs to download.
 
 | Latest result | Correct | False claim called true | True claim called false |
 |---|---|---|---|
-| Made-up policy, 35 claims | 35 | 0 | 0 |
+| Made-up policy, 40 claims | 40 | 0 | 0 |
 | Four real documents, 124 claims | 115 | 1 | 0 |
 
 Most of the other misses said "not clear" or "not backed by the paper". The author wrote all the claims, and results move by a few claims between runs. Loan papers have only been tried with a made-up one.

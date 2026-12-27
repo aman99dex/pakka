@@ -175,8 +175,6 @@ async def listen(ws: WebSocket):
 
     async def judge(number, line, before):
         try:
-            claims = await find_claims(client, line, before)
-
             async def one(index, claim):
                 key = f"{number}-{index}"
                 result = await check(client, claim["claim"], clauses)
@@ -186,7 +184,9 @@ async def listen(ws: WebSocket):
                 if result["verdict"] == "contradicted":
                     await send(type="why", key=key, text=await explain(client, claim["claim"], result["clause"], language))
 
-            await asyncio.gather(*(one(i, c) for i, c in enumerate(claims)))
+            async with asyncio.timeout(14):  # less than the wait after Stop, so a stuck check is always reported
+                claims = await find_claims(client, line, before)
+                await asyncio.gather(*(one(i, c) for i, c in enumerate(claims)))
             await send(type="checked", line=number)
         except (WebSocketDisconnect, RuntimeError):
             pass  # the browser left
