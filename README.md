@@ -4,7 +4,7 @@
 
 Someone is selling your parents a policy: "12% guaranteed, withdraw anytime." The document says something else, on page 2, in English, in small print. Pakka listens to the pitch and checks each claim against the document while the salesperson is still talking.
 
-**[Try it live](https://pakka-dis5.onrender.com)** (free hosting: the first visit can take a minute to wake up)
+**[Try it live](https://pakka-dis5.onrender.com)** (works on a phone; allow the microphone)
 
 **[Watch it catch three claims in 30 seconds](https://cdn.jsdelivr.net/gh/aman99dex/pakka@dc9e31b/demo/pakka-live.mp4)** (a live run on the sample policy, with Bulbul voices)
 
